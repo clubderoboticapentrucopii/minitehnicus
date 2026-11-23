@@ -306,9 +306,9 @@ async function loadPrivateInner(){
   var ia=await sb.rpc("is_admin");S.isAdmin=ia.data===true;
   S.children=await q(sb.from("children").select("*").order("name",{ascending:true}));
   S.attendance=await qAll(function(){return sb.from("attendance").select("*").order("session_id",{ascending:true})});
+  S.rsvps=await qAll(function(){return sb.from("event_rsvps").select("*").order("created_at",{ascending:false})});
   if(S.isAdmin){
    S.profiles=await q(sb.from("profiles").select("*").order("created_at",{ascending:false}));
-   S.rsvps=await qAll(function(){return sb.from("event_rsvps").select("*").order("created_at",{ascending:false})});
   }
  }
 }
@@ -359,6 +359,15 @@ function viewProgres(){
 }
 
 /* ---------- 4) evenimente deschise oricui ---------- */
+function rsvpUserForm(e){
+ var mine=S.children.filter(isMine);
+ var h='<div data-form="rsvpu"><p class="nt" style="margin:0 0 8px">Te înscrii cu contul <b>'+esc(S.user.email)+'</b>. Nu trebuie să completezi nume sau email: organizatorul vede exact cine ești.</p>';
+ if(mine.length)h+='<label class="fl">Copii care participă</label>'+mine.map(function(c){return'<label class="pm"><input type="checkbox" name="c_'+c.id+'" checked> '+esc(c.name)+'</label>'}).join("");
+ else h+='<p class="nt" style="margin:0 0 8px">Contul tău nu are încă un copil asociat, deci te înscrii doar ca adult.</p>';
+ h+=fld("Adulți care vin",'<input name="adults" type="number" min="0" max="10" value="1" inputmode="numeric">')+fld("Mențiuni (opțional)",'<textarea name="note" maxlength="500"></textarea>')+
+  '<p class="nt" style="margin:8px 0">Prin înscriere ești de acord ca datele din cont (email, numele copiilor) să fie folosite doar pentru organizarea acestui eveniment.</p><button class="xbtn pri" style="width:100%" data-act="rsvpuser" data-id="'+e.id+'">Particip la eveniment</button></div>';
+ return h;
+}
 function viewEvents(){
  var list=S.events.filter(function(e){return e.date>=today()});
  var h='<h2 class="sec">Evenimente</h2>';
@@ -367,14 +376,17 @@ function viewEvents(){
   var c=S.counts[e.id]||{rsvps:0,adults:0,kids:0},used=c.adults+c.kids,left=e.capacity?Math.max(0,e.capacity-used):null,full=e.capacity&&left<=0,closed=!e.open||full;
   h+='<div class="card evcard" data-ev="'+e.id+'"><h3>'+esc(e.title)+'</h3><div class="nt">'+esc(fmtD(e.date,true))+(e.time?" · ora "+esc(e.time):"")+(e.place?" · "+esc(e.place):"")+'</div>'+(e.description?'<p style="margin:10px 0">'+esc(e.description)+'</p>':"")+
    '<div style="margin:8px 0"><span class="tag">'+used+' persoane înscrise</span>'+(e.capacity?'<span class="tag '+(full?"no":"ok")+'">'+(full?"Complet":left+" locuri libere")+'</span>':"")+'</div>';
-  if(S.rsvped[e.id])h+='<div class="msg">Mulțumim! Participarea ta a fost înregistrată.</div>';
+  var my=S.user?S.rsvps.find(function(r){return r.event_id===e.id&&r.user_id===S.user.id}):null;
+  if(my)h+='<div class="msg">Participi la acest eveniment ✓<br><span class="nt">Cont: '+esc(my.user_email||S.user.email)+(my.children?' · Copii: '+esc(my.children):"")+' · adulți: '+my.adults+'</span></div><button class="xbtn" style="width:100%" data-act="rsvpcancel" data-id="'+my.id+'">Anulează participarea</button>';
+  else if(S.rsvped[e.id])h+='<div class="msg">Mulțumim! Participarea ta a fost înregistrată.</div>';
   else if(closed)h+='<div class="msg">'+(full?"Evenimentul este complet.":"Înscrierile sunt închise.")+'</div>';
+  else if(S.user)h+=rsvpUserForm(e);
   else h+='<div data-form="rsvp">'+fld("Nume și prenume *",'<input name="name" maxlength="120" autocomplete="name">')+fld("Telefon sau email *",'<input name="contact" maxlength="160" autocomplete="tel">')+
    '<div class="grid2"><div>'+fld("Adulți",'<input name="adults" type="number" min="0" max="10" value="1" inputmode="numeric">')+'</div><div>'+fld("Copii",'<input name="kids" type="number" min="0" max="15" value="1" inputmode="numeric">')+'</div></div>'+
    fld("Mențiuni (opțional, ex. vârsta copiilor)",'<textarea name="note" maxlength="500"></textarea>')+
    '<div class="hp"><input name="website" tabindex="-1" autocomplete="off"></div>'+
    '<label class="pm"><input type="checkbox" name="consent"> Sunt de acord ca datele mele să fie folosite doar pentru organizarea acestui eveniment.</label>'+
-   '<button class="xbtn pri" style="width:100%;margin-top:6px" data-act="rsvp" data-id="'+e.id+'">Particip la eveniment</button></div>';
+   '<button class="xbtn pri" style="width:100%;margin-top:6px" data-act="rsvp" data-id="'+e.id+'">Particip la eveniment</button></div><p class="nt" style="margin:10px 0 0">Ai cont de părinte? <button class="ib" data-act="gologin">Autentifică-te</button> pentru înscriere rapidă, fără să mai completezi datele.</p>';
   h+='</div>';
  });
  return h;
@@ -522,7 +534,7 @@ function admEvents(){
  if(!S.events.length)h+='<p class="nt">Niciun eveniment creat.</p>';
  S.events.slice().reverse().forEach(function(e){var c=S.counts[e.id]||{rsvps:0,adults:0,kids:0},list=S.rsvps.filter(function(r){return r.event_id===e.id});
   h+='<div class="card"><b>'+esc(e.title)+'</b><div class="nt">'+esc(fmtD(e.date,true))+(e.time?" · "+esc(e.time):"")+(e.place?" · "+esc(e.place):"")+'</div><div style="margin-top:6px"><span class="tag">'+c.rsvps+' înscrieri</span><span class="tag">'+c.adults+' adulți</span><span class="tag">'+c.kids+' copii</span>'+(e.capacity?'<span class="tag">max '+e.capacity+'</span>':"")+'<span class="tag '+(e.open?"ok":"no")+'">'+(e.open?"deschis":"închis")+'</span></div><div class="acts"><button class="ib" data-act="edit" data-t="event" data-id="'+e.id+'">Editează</button><button class="ib" data-act="del" data-t="event" data-id="'+e.id+'">Șterge</button></div>'+
-   (list.length?'<details style="margin-top:8px"><summary style="padding:8px 0"><b>Înscriși ('+list.length+')</b></summary>'+list.map(function(r){return'<div class="urow"><div style="flex:1;min-width:0"><b>'+esc(r.name)+'</b><div class="nt">'+esc(r.contact)+' · '+r.adults+' adulți, '+r.kids+' copii'+(r.note?' · '+esc(r.note):"")+'</div></div><button class="ib" data-act="del" data-t="rsvp" data-id="'+r.id+'">Șterge</button></div>'}).join("")+'</details>':'')+'</div>';
+   (list.length?'<details style="margin-top:8px"><summary style="padding:8px 0"><b>Înscriși ('+list.length+')</b></summary>'+list.map(function(r){var ac=r.user_email;return'<div class="urow"><div style="flex:1;min-width:0"><b>'+esc(ac?(r.children||"Fără copii"):r.name)+'</b> '+(ac?'<span class="tag ok">cont părinte</span>':'<span class="tag">invitat</span>')+'<div class="nt">'+(ac?'Cont: '+esc(r.user_email):esc(r.contact))+' · '+r.adults+' adulți, '+r.kids+' copii'+(r.note?' · '+esc(r.note):"")+'</div></div><button class="ib" data-act="del" data-t="rsvp" data-id="'+r.id+'">Șterge</button></div>'}).join("")+'</details>':'')+'</div>';
  });
  return h;
 }
@@ -587,6 +599,20 @@ A.rsvp=async function(v,id){
  if(r.error)return toast(ro(r.error));
  S.rsvped[id]=true;try{localStorage.setItem("mtRsvp",JSON.stringify(S.rsvped))}catch(e){}
  toast("Mulțumim! Participarea a fost înregistrată.");await loadPublic();render();};
+A.rsvpuser=async function(v,id){
+ if(!S.user)return toast("Autentifică-te pentru a te înscrie.");
+ var mine=S.children.filter(isMine).filter(function(c){return v["c_"+c.id]});
+ var ad=nint(v.adults,0),kd=mine.length;
+ if(ad<0||ad>10)return toast("Verifică numărul de adulți.");
+ if(ad+kd<1)return toast("Alege cel puțin un copil sau un adult.");
+ var email=lc(S.user.email),names=mine.map(function(c){return c.name}).join(", ").slice(0,300);
+ var r=await sb.from("event_rsvps").insert({event_id:id,name:(names||email).slice(0,120),contact:email,adults:ad,kids:kd,note:String(v.note||"").trim()||null,consent:true,user_id:S.user.id,user_email:email,children:names||null});
+ if(r.error){var m=String(r.error.message||"");return toast(/user_id|user_email|children/.test(m)&&/column|schema cache/i.test(m)?"Rulează actualizarea SQL pentru evenimente (vezi ghidul).":/duplicate|unique/i.test(m)?"Ești deja înscris la acest eveniment.":ro(r.error))}
+ toast("Participarea ta a fost înregistrată.");await loadPublic();await loadPrivate();render();};
+A.rsvpcancel=async function(id){
+ if(typeof confirm==="function"&&!confirm("Anulezi participarea la acest eveniment?"))return;
+ var r=await sb.from("event_rsvps").delete().eq("id",id);if(r.error)return toast(ro(r.error));
+ toast("Participarea a fost anulată.");await loadPublic();await loadPrivate();render();};
 A.save=async function(t,id,v){
  var r;
  if(t==="child"){var nm=String(v.name||"").trim();if(nm.length<2)return toast("Scrie numele copilului.");
@@ -642,6 +668,8 @@ document.addEventListener("click",function(e){
  else if(act==="logout")run(A.logout());
  else if(act==="gologin")go("parinti");
  else if(act==="rsvp"){var card=t.closest("[data-form]");run(A.rsvp(vals(card),d.id))}
+ else if(act==="rsvpuser")run(A.rsvpuser(vals(root),d.id));
+ else if(act==="rsvpcancel")run(A.rsvpcancel(d.id));
  else if(act==="adm"){S.adm=d.s;S.edit=null;render()}
  else if(act==="edit"){S.edit={t:d.t,id:d.id};render()}
  else if(act==="cancel"){S.edit=null;render()}
