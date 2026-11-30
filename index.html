@@ -272,7 +272,11 @@ function ro(err){var m=String((err&&err.message)||err||"");
 var BASE="https://education.lego.com/en-us/lessons/";
 var CAT_BASE=U.map(function(u){return{k:u.k,p:u.p,n:u.n,a:u.a,d:u.d,c:u.c,L:u.i.split(";").map(function(s,i){var a=s.split("|"),sl=a[0],full=sl.charAt(0)==="=",slug=full?sl.slice(1):sl;return{key:u.p+"|"+slug,t:a[1],url:BASE+u.p+"/"+(full?slug:u.x+slug)+"/",n:i+1}})}});
 var CS_URL="https://teach.legoeducation.com/en-us/computer-science/lessons",SCI_URL="https://teach.legoeducation.com/en-us/science/lessons";
-
+var CS_STATIC=[
+ {band:"K-2",unit:"Sequences",L:["Nest Quest","Quack the Code","Deep Sea Directions","Submarine Adventure","Story Steps"]},
+ {band:"3-5",unit:"AI & Data",L:["Monster Maze","Monster Snack Time","Strike a Pose","Copy That","Story Studio"]},
+ {band:"6-8",unit:"Loops",L:["Drop from the Top","Dizzy Descent","Wake-Up Call","Tick-Tick Trouble","Repeat the Beat"]}
+];
 
  
 var CAT=CAT_BASE,LES={},TOTAL=0;
