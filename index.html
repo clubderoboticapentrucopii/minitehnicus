@@ -235,6 +235,7 @@ header .in>div:nth-child(2){min-width:0;flex:1}
 .certnote{color:#c8cede;text-align:center;font-size:.78rem;margin:0 0 10px}
 .promo{border:1px solid rgba(216,178,74,.5);background:linear-gradient(135deg,rgba(77,163,255,.2),rgba(216,178,74,.16))}
 .promo h2{margin:0 0 6px;font-size:1.2rem;line-height:1.25}
+.refcode{display:inline-block;padding:3px 12px;border-radius:10px;background:var(--soft);font-weight:800;letter-spacing:.04em;font-size:1.1rem}
 </style></head><body class="dock">
 <div id="bgdim"></div>
 <div id="app">
@@ -326,10 +327,11 @@ function sTitle(s){return s.title||(LES[s.lesson_key]&&LES[s.lesson_key].t)||(s.
 
 /* ---------- stare ---------- */
 var S={view:"progres",f:"all",open:{},user:null,isAdmin:false,authMode:"login",msg:"",msgErr:false,recovery:false,
- sessions:[],catalog:[],pp:{projects:[],competitions:[],awards:[],ok:false},ppChild:"",enroll:[],enrolled:false,events:[],counts:{},settings:{points_per_session:"10"},children:[],attendance:[],profiles:[],rsvps:[],
+ sessions:[],catalog:[],pp:{projects:[],competitions:[],awards:[],ok:false},ppChild:"",enroll:[],enrolled:false,promoOpen:false,refCounts:{},refPrefill:"",events:[],counts:{},settings:{points_per_session:"10"},children:[],attendance:[],profiles:[],rsvps:[],
  adm:"copii",edit:null,rep:null,att:{sid:"",rows:{}},rsvped:{},loading:true,err:""};
 try{S.rsvped=JSON.parse(localStorage.getItem("mtRsvp")||"{}")}catch(e){}
 try{S.enrolled=localStorage.getItem("mtEnr")==="1"}catch(e){}
+try{var q0=new URLSearchParams(location.search).get("cod");if(q0)S.refPrefill=cleanCode(q0)}catch(e){}
 
 /* ---------- acces la date ---------- */
 var TMO=window.__TMO__||15000;
@@ -351,7 +353,7 @@ async function loadPublicInner(){
  }
 }
 async function loadPrivate(){
- if(!S.user){S.isAdmin=false;S.children=[];S.attendance=[];S.profiles=[];S.rsvps=[];S.enroll=[];S.pp={projects:[],competitions:[],awards:[],ok:false};return}
+ if(!S.user){S.refCounts={};S.isAdmin=false;S.children=[];S.attendance=[];S.profiles=[];S.rsvps=[];S.enroll=[];S.pp={projects:[],competitions:[],awards:[],ok:false};return}
  try{await withTimeout(loadPrivateInner(),TMO,TMO_MSG)}catch(e){S.err=ro(e)}
 }
 async function loadPrivateInner(){
@@ -360,6 +362,7 @@ async function loadPrivateInner(){
   S.children=await q(sb.from("children").select("*").order("name",{ascending:true}));
   S.attendance=await qAll(function(){return sb.from("attendance").select("*").order("session_id",{ascending:true})});
   S.rsvps=await qAll(function(){return sb.from("event_rsvps").select("*").order("created_at",{ascending:false})});
+  S.refCounts={};try{var rc=await sb.rpc("referral_counts");if(!rc.error)(rc.data||[]).forEach(function(r){S.refCounts[r.child_id]=nint(r.n,0)})}catch(e){}
   S.pp={projects:[],competitions:[],awards:[],ok:false};
   try{
    S.pp.projects=await qAll(function(){return sb.from("passport_projects").select("*").order("date",{ascending:false})});
@@ -401,18 +404,54 @@ function sessionCard(s,adm){
  return'<div class="card"><b>'+esc(sTitle(s))+'</b><div class="nt">'+esc(fmtD(s.date,true))+(s.time?" · ora "+esc(s.time):"")+(s.place?" · "+esc(s.place):"")+'</div>'+(s.note?'<div class="nt">'+esc(s.note)+'</div>':"")+(adm?'<div class="acts"><button class="ib" data-act="att" data-id="'+s.id+'">Prezență</button><button class="ib" data-act="edit" data-t="session" data-id="'+s.id+'">Editează</button><button class="ib" data-act="del" data-t="session" data-id="'+s.id+'">Șterge</button></div>':"")+'</div>'}
 
 /* ---------- 1) meniul public: progresul lectiilor oficiale ---------- */
+function cleanCode(v){return String(v||"").replace(/[^A-Za-z0-9]/g,"").slice(0,30)}
+function refDiscount(){return Math.max(0,nint(S.settings.referral_discount_lei,10))}
+function refCount(c){if(S.refCounts&&Object.prototype.hasOwnProperty.call(S.refCounts,c.id))return S.refCounts[c.id];if(S.isAdmin)return S.children.filter(function(x){return x.referred_by===c.id&&x.active}).length;return 0}
+function refLink(code){return location.origin+location.pathname+"?cod="+encodeURIComponent(code)}
+function findByCode(code){var k=lc(code);return k?S.children.find(function(c){return lc(c.referral_code)===k})||null:null}
+function copyText(t){
+ try{if(typeof navigator!=="undefined"&&navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(function(){toast("Copiat.")},function(){toast("Nu am putut copia. Copiază manual: "+t)});return}}catch(e){}
+ toast("Copiază manual: "+t);
+}
+function refCard(c){
+ if(!c.referral_code)return"";
+ var n=refCount(c),d=refDiscount(),first=String(c.name||"").split(" ")[0];
+ return'<div class="card ref"><h3>Invită prieteni și primești reducere</h3><p style="margin:0 0 6px">Codul lui <b>'+esc(first)+'</b>: <span class="refcode">'+esc(c.referral_code)+'</span></p>'+
+  '<p class="nt" style="margin:0 0 8px">Pentru fiecare copil care se înscrie la club cu acest cod, primești <b>'+d+' lei reducere</b>. Prietenii scriu codul în formularul de înscriere de pe prima pagină.</p>'+
+  '<div class="kpi" style="grid-template-columns:repeat(2,1fr)"><div><b>'+n+'</b>copii aduși</div><div><b>'+(n*d)+' lei</b>reducere acumulată</div></div>'+
+  '<div class="acts"><button class="ib" data-act="copyref" data-v="'+esc(c.referral_code)+'">Copiază codul</button><button class="ib" data-act="copyref" data-v="'+esc(refLink(c.referral_code))+'">Copiază linkul</button></div></div>';
+}
 function promoCard(){
- if(S.isAdmin||S.children.some(isMine))return"";
  if(S.enrolled)return'<div class="card promo"><h2>Mulțumim! Cererea ta a fost trimisă ✓</h2><p style="margin:0 0 10px">Te contactăm în curând, ca să stabilim ziua și ora lecției demonstrative gratuite.</p><button class="ib" data-act="enragain">Înscrie alt copil</button></div>';
  var ages="";for(var a=4;a<=14;a++)ages+='<option value="'+a+'">'+a+' ani</option>';
  var days=["Luni","Marți","Miercuri","Joi","Vineri"].map(function(d){return'<option>'+d+'</option>'}).join("");
- return'<div class="card promo" data-form="enr"><h2>Înscrie-ți copilul la robotică: primul curs e gratuit!</h2><p style="margin:0 0 12px">Vino cu copilul la o <b>lecție demonstrativă gratuită</b> și vezi dacă îi place. Fără obligații.</p>'+
+ var intro='<p style="margin:0 0 12px">Vino cu copilul la o <b>lecție demonstrativă gratuită</b> și vezi dacă îi place. Fără obligații.</p>';
+ var form='<div data-form="enr">'+
   '<div class="grid2"><div>'+fld("Numele tău *",'<input name="parent_name" maxlength="120" autocomplete="name">')+'</div><div>'+fld("Telefon *",'<input name="phone" type="tel" maxlength="30" autocomplete="tel" inputmode="tel">')+'</div></div>'+
   '<div class="grid2"><div>'+fld("Numele copilului *",'<input name="child_name" maxlength="120">')+'</div><div>'+fld("Vârsta copilului *",'<select name="child_age"><option value="">Alege…</option>'+ages+'</select>')+'</div></div>'+
   '<div class="grid2"><div>'+fld("Email (opțional)",'<input name="email" type="email" maxlength="160" autocomplete="email" inputmode="email">')+'</div><div>'+fld("Ziua preferată (opțional)",'<select name="preferred_day"><option value="">Oricare</option>'+days+'</select>')+'</div></div>'+
+  fld("Cod de recomandare (opțional)",'<input name="referral_code" maxlength="40" autocomplete="off" value="'+esc(S.refPrefill||"")+'" placeholder="ex. Ianis10">')+'<p class="nt" style="margin:4px 0 0">Ai fost invitat de un copil de la club? Scrie codul lui.</p>'+
   '<div class="hp"><input name="website" tabindex="-1" autocomplete="off"></div>'+
   '<label class="pm"><input type="checkbox" name="consent"> Sunt de acord ca datele introduse să fie folosite doar pentru a mă contacta în legătură cu înscrierea copilului.</label>'+
   '<button class="xbtn pri" style="width:100%;margin-top:8px" data-act="enrollsubmit">Vreau lecția demonstrativă gratuită</button></div>';
+ if(S.isAdmin||S.children.some(isMine))return'<details class="card promo" data-promo="1"'+(S.promoOpen?" open":"")+'><summary style="padding:0"><b>Înscrie un copil nou · prima lecție e gratuită</b></summary><div style="margin-top:10px">'+(S.isAdmin?'<p class="nt" style="margin:0 0 8px">Așa văd vizitatorii formularul de pe prima pagină.</p>':"")+intro+form+'</div></details>';
+ return'<div class="card promo"><h2>Înscrie-ți copilul la robotică: primul curs e gratuit!</h2>'+intro+form+'</div>';
+}
+function captureEnr(){
+ try{
+  var f=document.querySelector('[data-form="enr"]');if(!f||!f.querySelectorAll)return null;
+  var o={},els2=f.querySelectorAll("[name]");
+  for(var i=0;i<els2.length;i++){var e=els2[i];o[e.name]=e.type==="checkbox"?!!e.checked:e.value}
+  return o;
+ }catch(e){return null}
+}
+function restoreEnr(o){
+ if(!o)return;
+ try{
+  var f=document.querySelector('[data-form="enr"]');if(!f||!f.querySelectorAll)return;
+  var els2=f.querySelectorAll("[name]");
+  for(var i=0;i<els2.length;i++){var e=els2[i];if(!(e.name in o))continue;if(e.type==="checkbox")e.checked=!!o[e.name];else e.value=o[e.name]}
+ }catch(e){}
 }
 function viewProgres(){
  if(S.f!=="all"&&!FAMS.some(function(f){return f.k===S.f}))S.f="all";
@@ -697,7 +736,7 @@ function report(c){
   }
  })}
  else h+='<p class="nt">Încă nu a avut loc nicio sesiune de la înscriere.</p>';
- return passportHtml(c)+h+'</div>';
+ return passportHtml(c)+refCard(c)+h+'</div>';
 }
 function viewParinti(){
  if(S.recovery)return newPassCard();
@@ -717,12 +756,12 @@ function admChildren(){
   '<div class="grid2"><div>'+fld("Data nașterii",'<input name="birth_date" type="date" value="'+esc(ed.birth_date||"")+'">')+'</div><div>'+fld("Înscris din",'<input name="joined" type="date" value="'+esc(ed.joined||today())+'">')+'</div></div>'+
   fld("Kit",'<select name="kit"><option value="">—</option><option value="Essential"'+(ed.kit==="Essential"?" selected":"")+'>SPIKE Essential</option><option value="Prime"'+(ed.kit==="Prime"?" selected":"")+'>SPIKE Prime</option></select>')+
   fld("Email cont părinte",'<input name="parent_email" type="email" value="'+esc(ed.parent_email||"")+'">')+fld("Email al doilea părinte (opțional)",'<input name="parent_email2" type="email" value="'+esc(ed.parent_email2||"")+'">')+
-  fld("Notițe (vizibile doar ție)",'<textarea name="notes" maxlength="500">'+esc(ed.notes||"")+'</textarea>')+
+  fld("Cod de recomandare (gol = generat automat)",'<input name="referral_code" maxlength="30" value="'+esc(ed.referral_code||"")+'" placeholder="ex. Ianis10">')+fld("Adus de (opțional)",'<select name="referred_by"><option value="">—</option>'+S.children.filter(function(x){return x.id!==ed.id}).map(function(x){return'<option value="'+x.id+'"'+(x.id===ed.referred_by?" selected":"")+'>'+esc(x.name)+'</option>'}).join("")+'</select>')+fld("Notițe (vizibile doar ție)",'<textarea name="notes" maxlength="500">'+esc(ed.notes||"")+'</textarea>')+
   '<label class="pm"><input type="checkbox" name="active"'+(ed.id&&!ed.active?"":" checked")+'> Activ</label><div class="grid2" style="margin-top:8px"><button class="xbtn pri" data-act="save" data-t="child" data-id="'+esc(ed.id||"")+'">Salvează</button><button class="xbtn" data-act="cancel">Anulează</button></div></div>';}
  else h+='<button class="xbtn pri" style="width:100%;margin-bottom:14px" data-act="edit" data-t="child" data-id="">+ Adaugă copil</button>';
  if(!S.children.length)h+='<p class="nt">Nu ai adăugat încă niciun copil.</p>';
  S.children.forEach(function(c){var st=childStats(c),px=childXP(c),li=levelInfo(px.total);
-  h+='<div class="card"><b>'+esc(c.name)+(c.active?"":" (inactiv)")+'</b><div class="nt">'+(c.kit?"SPIKE "+esc(c.kit)+" · ":"")+'Nivel '+li.lvl.n+' · '+px.total+' XP · '+st.present+'/'+st.held+' prezențe</div><div style="margin-top:6px">'+acctChip(c.parent_email)+acctChip(c.parent_email2)+(!c.parent_email&&!c.parent_email2?'<span class="tag no">fără părinte asociat</span>':"")+'</div><div class="acts"><button class="ib" data-act="rep" data-id="'+c.id+'">'+(S.rep===c.id?"Ascunde raport":"Raport")+'</button><button class="ib" data-act="edit" data-t="child" data-id="'+c.id+'">Editează</button><button class="ib" data-act="del" data-t="child" data-id="'+c.id+'">Șterge</button></div></div>'+(S.rep===c.id?report(c):"");
+  h+='<div class="card"><b>'+esc(c.name)+(c.active?"":" (inactiv)")+'</b><div class="nt">'+(c.kit?"SPIKE "+esc(c.kit)+" · ":"")+'Nivel '+li.lvl.n+' · '+px.total+' XP · '+st.present+'/'+st.held+' prezențe</div>'+(c.referral_code?'<div class="nt">Cod recomandare: <b>'+esc(c.referral_code)+'</b> · copii aduși: '+refCount(c)+' · reducere: '+(refCount(c)*refDiscount())+' lei'+(c.referred_by?' · adus de '+esc((S.children.find(function(x){return x.id===c.referred_by})||{}).name||"?"):"")+'</div>':"")+'<div style="margin-top:6px">'+acctChip(c.parent_email)+acctChip(c.parent_email2)+(!c.parent_email&&!c.parent_email2?'<span class="tag no">fără părinte asociat</span>':"")+'</div><div class="acts"><button class="ib" data-act="rep" data-id="'+c.id+'">'+(S.rep===c.id?"Ascunde raport":"Raport")+'</button><button class="ib" data-act="edit" data-t="child" data-id="'+c.id+'">Editează</button><button class="ib" data-act="del" data-t="child" data-id="'+c.id+'">Șterge</button></div></div>'+(S.rep===c.id?report(c):"");
  });
  var linked={};S.children.forEach(function(c){if(c.parent_email)linked[lc(c.parent_email)]=1;if(c.parent_email2)linked[lc(c.parent_email2)]=1});
  var free=S.profiles.filter(function(p){return !linked[lc(p.email)]&&lc(p.email)!==lc(S.user&&S.user.email)});
@@ -825,10 +864,10 @@ function admEnroll(){
   var tel=String(e.phone||"").replace(/[^0-9+]/g,"");
   h+='<div class="card"><b>'+esc(e.child_name)+'</b> <span class="tag">'+nint(e.child_age,0)+' ani</span> <span class="tag '+(e.status==="nou"?"no":e.status==="inscris"?"ok":"")+'">'+esc(ST[e.status]||e.status)+'</span>'+
    '<div class="nt" style="margin-top:4px">Părinte: '+esc(e.parent_name)+' · <a href="tel:'+esc(tel)+'" style="color:var(--ac)">'+esc(e.phone)+'</a>'+(e.email?' · <a href="mailto:'+esc(e.email)+'" style="color:var(--ac)">'+esc(e.email)+'</a>':"")+(e.preferred_day?' · ziua: '+esc(e.preferred_day):"")+' · '+esc(fmtD(String(e.created_at||"").slice(0,10)))+'</div>'+
-   '<div class="acts"><button class="ib" data-act="enrstatus" data-id="'+e.id+'" data-s="contactat">Contactat</button><button class="ib" data-act="enr2child" data-id="'+e.id+'">Creează copil</button><button class="ib" data-act="enrstatus" data-id="'+e.id+'" data-s="respins">Respins</button><button class="ib" data-act="del" data-t="enrollment" data-id="'+e.id+'">Șterge</button></div></div>'});
+   (e.referral_code?'<div class="nt" style="margin-top:4px">Cod recomandare: <b>'+esc(e.referral_code)+'</b> · '+(function(){var rf=findByCode(e.referral_code);return rf?'recomandat de <b>'+esc(rf.name)+'</b> (reducere '+refDiscount()+' lei)':'cod necunoscut, verifică-l'})()+'</div>':"")+'<div class="acts"><button class="ib" data-act="enrstatus" data-id="'+e.id+'" data-s="contactat">Contactat</button><button class="ib" data-act="enr2child" data-id="'+e.id+'">Creează copil</button><button class="ib" data-act="enrstatus" data-id="'+e.id+'" data-s="respins">Respins</button><button class="ib" data-act="del" data-t="enrollment" data-id="'+e.id+'">Șterge</button></div></div>'});
  return h;
 }
-function admSettings(){return'<div class="card" data-form="settings"><h3>Setări punctaj</h3>'+fld("Puncte pentru fiecare prezență",'<input name="points" type="number" min="0" max="1000" value="'+ppp()+'">')+'<p class="nt" style="margin:8px 0 0">Punctajul unui copil = prezențe × această valoare + bonusurile introduse la prezență. Schimbarea se aplică retroactiv tuturor.</p><button class="xbtn pri" style="margin-top:12px" data-act="savesettings">Salvează</button></div>'}
+function admSettings(){return'<div class="card" data-form="settings"><h3>Setări punctaj</h3>'+fld("Puncte pentru fiecare prezență",'<input name="points" type="number" min="0" max="1000" value="'+ppp()+'">')+'<p class="nt" style="margin:8px 0 0">Punctajul unui copil = prezențe × această valoare + bonusurile introduse la prezență. Schimbarea se aplică retroactiv tuturor.</p>'+fld("Reducere pentru fiecare copil adus (lei)",'<input name="referral" type="number" min="0" max="1000" value="'+refDiscount()+'">')+'<p class="nt" style="margin:8px 0 0">Reducerea primită de un copil pentru fiecare copil înscris cu codul lui de recomandare.</p><button class="xbtn pri" style="margin-top:12px" data-act="savesettings">Salvează</button></div>'}
 function viewAdmin(){
  if(!S.user)return authCard();
  if(!S.isAdmin)return'<div class="card"><h3>Acces doar pentru administrator</h3><p class="nt" style="margin:0">Contul <b>'+esc(S.user.email)+'</b> nu are drepturi de administrator.</p></div>';
@@ -846,7 +885,9 @@ function render(){
  var h="";
  if(!sb&&S.view!=="tiktok")h=setupBox();
  else{if(S.loading)h+='<p class="nt" style="text-align:center;margin:0 0 10px">Se încarcă datele…</p>';if(S.err)h+='<div class="msg err">'+esc(S.err)+'</div>';h+=S.view==="evenimente"?viewEvents():S.view==="tiktok"?viewTikTok():S.view==="parinti"?viewParinti():S.view==="admin"?viewAdmin():viewProgres()}
+ var enrDraft=S.view==="progres"?captureEnr():null;
  if(!(S.view==="tiktok"&&document.querySelector&&document.querySelector(".ttf")))$("main").innerHTML=h;
+ restoreEnr(enrDraft);
  if(S.view==="tiktok")ttAuto();
  var vr=$("ver");if(vr)vr.textContent="v2 · "+(sb?(S.loading?"se conectează…":S.err?"eroare de conexiune":"conectat"):"neconfigurat");
 }
@@ -867,7 +908,7 @@ A.reset=async function(v){var e=lc(v.email);if(!emailOk(e))return setMsg("Introd
  var r=await sb.auth.resetPasswordForEmail(e,{redirectTo:redir()});if(r.error)return setMsg(ro(r.error),true);S.authMode="login";setMsg("Dacă există un cont cu acest email, ți-am trimis un link de resetare.",false);};
 A.newpass=async function(v){if(!v.password||v.password.length<8)return setMsg("Parola trebuie să aibă cel puțin 8 caractere.",true);
  var r=await sb.auth.updateUser({password:v.password});if(r.error)return setMsg(ro(r.error),true);S.recovery=false;S.msg="";toast("Parola a fost schimbată.");render();};
-A.logout=async function(){await sb.auth.signOut();S.user=null;S.isAdmin=false;S.children=[];S.attendance=[];S.profiles=[];S.rsvps=[];S.enroll=[];S.edit=null;S.rep=null;if(S.view==="admin")S.view="progres";render()};
+A.logout=async function(){await sb.auth.signOut();S.user=null;S.isAdmin=false;S.children=[];S.attendance=[];S.profiles=[];S.rsvps=[];S.enroll=[];S.refCounts={};S.edit=null;S.rep=null;if(S.view==="admin")S.view="progres";render()};
 A.rsvp=async function(v,id){
  if(v.website)return;
  var name=String(v.name||"").trim(),contact=String(v.contact||"").trim(),ad=nint(v.adults,0),kd=nint(v.kids,0);
@@ -954,7 +995,10 @@ A.enrollSubmit=async function(v){
  if(age<3||age>18)return toast("Alege vârsta copilului.");
  if(em&&!emailOk(em))return toast("Adresa de email nu pare corectă.");
  if(!v.consent)return toast("Bifează acordul pentru folosirea datelor.");
- var r=await sb.from("enrollments").insert({parent_name:pn.slice(0,120),phone:ph.slice(0,30),email:em||null,child_name:cn.slice(0,120),child_age:age,preferred_day:String(v.preferred_day||"").trim().slice(0,20)||null,consent:true,status:"nou"});
+ var row={parent_name:pn.slice(0,120),phone:ph.slice(0,30),email:em||null,child_name:cn.slice(0,120),child_age:age,preferred_day:String(v.preferred_day||"").trim().slice(0,20)||null,consent:true,status:"nou"};
+ var rcode=cleanCode(v.referral_code);if(rcode)row.referral_code=rcode;
+ var r=await sb.from("enrollments").insert(row);
+ if(r.error&&rcode&&/referral_code/.test(String(r.error.message||""))&&/column|schema cache/i.test(String(r.error.message||""))){delete row.referral_code;row.note="Cod de recomandare: "+rcode;r=await sb.from("enrollments").insert(row)}
  if(r.error)return toast(/does not exist|schema cache|could not find the table/i.test(String(r.error.message||""))?"Formularul nu este disponibil momentan. Te rugăm să ne contactezi direct.":ro(r.error));
  S.enrolled=true;try{localStorage.setItem("mtEnr","1")}catch(e){}
  toast("Cererea a fost trimisă. Mulțumim!");render();};
@@ -965,15 +1009,21 @@ A.enrstatus=async function(id,st){
 A.enr2child=async function(id){
  var e=S.enroll.find(function(x){return x.id===id});if(!e)return;
  var note=("Înscriere online: părinte "+e.parent_name+", tel "+e.phone+(e.email?", "+e.email:"")+", vârsta "+e.child_age+" ani"+(e.preferred_day?", ziua preferată "+e.preferred_day:"")).slice(0,500);
- var r=await sb.from("children").insert({name:e.child_name,joined:today(),parent_email:lc(e.email)||null,active:true,notes:note});
+ var rf=e.referral_code?findByCode(e.referral_code):null;
+ var row={name:e.child_name,joined:today(),parent_email:lc(e.email)||null,active:true,notes:note};if(rf)row.referred_by=rf.id;
+ var r=await sb.from("children").insert(row),warn="";
+ if(r.error&&rf&&/referred_by/.test(String(r.error.message||""))){delete row.referred_by;r=await sb.from("children").insert(row);warn=" Recomandarea nu s-a salvat: rulează actualizare-recomandari.sql."}
  if(r.error)return toast(ro(r.error));
  var r2=await sb.from("enrollments").update({status:"inscris"}).eq("id",id);if(r2.error)return toast(ro(r2.error));
- toast("Copilul a fost adăugat. Completează kitul și emailul părintelui din Admin → Copii.");await reload();};
+ toast(rf&&!warn?"Copilul a fost adăugat. Reducerea de "+refDiscount()+" lei pentru "+rf.name+" a fost înregistrată.":"Copilul a fost adăugat. Completează kitul și emailul părintelui din Admin → Copii."+warn);await reload();};
 A.save=async function(t,id,v){
  var r;
  if(t==="child"){var nm=String(v.name||"").trim();if(nm.length<2)return toast("Scrie numele copilului.");
   var e1=lc(v.parent_email),e2=lc(v.parent_email2);if((e1&&!emailOk(e1))||(e2&&!emailOk(e2)))return toast("Verifică adresele de email ale părinților.");
   var p={name:nm,birth_date:v.birth_date||null,kit:v.kit||null,joined:v.joined||today(),parent_email:e1||null,parent_email2:e2||null,active:!!v.active,notes:String(v.notes||"").trim()||null};
+  var rcc=cleanCode(v.referral_code);if(rcc)p.referral_code=rcc;
+  var curc=id?S.children.find(function(x){return x.id===id}):null;
+  if(v.referred_by)p.referred_by=v.referred_by;else if(curc&&curc.referred_by)p.referred_by=null;
   r=id?await sb.from("children").update(p).eq("id",id):await sb.from("children").insert(p);}
  else if(t==="session"){if(!v.date)return toast("Alege data.");if(!v.lesson&&!String(v.title||"").trim())return toast("Alege o lecție sau scrie un titlu.");
   var p2={lesson_key:v.lesson||null,title:String(v.title||"").trim()||null,date:v.date,time:v.time||null,place:String(v.place||"").trim()||null,note:String(v.note||"").trim()||null};
@@ -981,7 +1031,10 @@ A.save=async function(t,id,v){
  else if(t==="event"){var ti=String(v.title||"").trim();if(ti.length<2)return toast("Scrie titlul evenimentului.");if(!v.date)return toast("Alege data.");
   var cap=nint(v.capacity,0);var p3={title:ti,description:String(v.description||"").trim()||null,date:v.date,time:v.time||null,place:String(v.place||"").trim()||null,capacity:cap>0?cap:null,open:!!v.open};
   r=id?await sb.from("events").update(p3).eq("id",id):await sb.from("events").insert(p3);}
- if(r&&r.error)return toast(ro(r.error));
+ if(r&&r.error){var em2=String(r.error.message||"");
+  if(/referral_code|referred_by/.test(em2)&&/column|schema cache/i.test(em2))return toast("Rulează actualizare-recomandari.sql în Supabase (vezi ghidul).");
+  if(/children_referral_code_uq|duplicate key/i.test(em2))return toast("Acest cod există deja la alt copil. Alege altul.");
+  return toast(ro(r.error))}
  S.edit=null;toast("Salvat.");await reload();};
 A.del=async function(t,id){
  var tbl={child:"children",session:"sessions",event:"events",rsvp:"event_rsvps",catlesson:"catalog_lessons",enrollment:"enrollments"}[t];if(!tbl)return;
@@ -1004,8 +1057,8 @@ A.pf=async function(v,sid,cid){
  var r=await sb.rpc("set_parent_feedback",{p_session:sid,p_child:cid,p_text:txt});
  if(r.error)return toast(/set_parent_feedback/i.test(String(r.error.message||""))&&/could not find|does not exist|schema cache/i.test(String(r.error.message||""))?"Funcția de feedback nu există încă în baza de date. Rulează actualizarea SQL din ghid.":ro(r.error));
  toast(txt?"Feedback salvat.":"Feedback șters.");await loadPrivate();render();};
-A.savesettings=async function(v){var n=Math.max(0,Math.min(1000,nint(v.points,10)));
- var r=await sb.from("settings").upsert({key:"points_per_session",value:String(n)},{onConflict:"key"});if(r.error)return toast(ro(r.error));toast("Setări salvate.");await reload();};
+A.savesettings=async function(v){var n=Math.max(0,Math.min(1000,nint(v.points,10))),rd=Math.max(0,Math.min(1000,nint(v.referral,10)));
+ var r=await sb.from("settings").upsert([{key:"points_per_session",value:String(n)},{key:"referral_discount_lei",value:String(rd)}],{onConflict:"key"});if(r.error)return toast(ro(r.error));toast("Setări salvate.");await reload();};
 
 /* ---------- evenimente din interfata ---------- */
 document.addEventListener("click",function(e){
@@ -1038,6 +1091,7 @@ document.addEventListener("click",function(e){
  else if(act==="pfsave")run(A.pf(vals(root),d.sid,d.cid));
  else if(act==="savesettings")run(A.savesettings(vals(root)));
  else if(act==="addcat")run(A.addcat(vals(root)));
+ else if(act==="copyref")copyText(d.v);
  else if(act==="enrollsubmit")run(A.enrollSubmit(vals(root)));
  else if(act==="enragain"){S.enrolled=false;try{localStorage.removeItem("mtEnr")}catch(e){}render()}
  else if(act==="enrstatus")run(A.enrstatus(d.id,d.s));
@@ -1060,7 +1114,8 @@ document.addEventListener("change",function(e){
  else if(d.fb&&S.att.rows[d.fb])S.att.rows[d.fb].fb=t.value;
 });
 document.addEventListener("input",function(e){var t=e.target,d=t&&t.dataset||{};if(d.fb&&S.att.rows[d.fb])S.att.rows[d.fb].fb=t.value});
-document.addEventListener("toggle",function(e){var t=e.target;if(t&&t.dataset&&t.dataset.u){if(t.open)S.open[t.dataset.u]=1;else delete S.open[t.dataset.u]}},true);
+document.addEventListener("toggle",function(e){var t=e.target;if(t&&t.dataset&&t.dataset.promo){S.promoOpen=!!t.open}
+ if(t&&t.dataset&&t.dataset.u){if(t.open)S.open[t.dataset.u]=1;else delete S.open[t.dataset.u]}},true);
 document.addEventListener("keydown",function(e){if(e.key==="Enter"&&e.target&&e.target.tagName==="INPUT"&&e.target.type!=="checkbox"&&e.target.type!=="file"){var f=e.target.closest("[data-form=auth],[data-form=newpass]");if(f){var b=f.querySelector("[data-act]");if(b)b.click()}}});
 window.addEventListener("hashchange",function(){var h=(location.hash||"").slice(1);if(["progres","evenimente","tiktok","parinti","admin"].indexOf(h)>-1&&h!==S.view){S.view=h;render()}});
 
@@ -1088,7 +1143,7 @@ if(hd){hd.setAttribute("role","button");hd.setAttribute("tabindex","0");hd.setAt
  hd.addEventListener("click",function(e){if(e.target.closest&&e.target.closest("#who"))return;location.reload()});
  hd.addEventListener("keydown",function(e){if((e.key==="Enter"||e.key===" ")&&e.target===hd){e.preventDefault();location.reload()}});}
 
-window.__MT={pdfFromJpeg:pdfFromJpeg,drawCert:drawCert,certAction:certAction,certCanvas:certCanvas,childXP:childXP,levelInfo:levelInfo,allBadges:allBadges,certList:certList,certHtml:certHtml,milestones:milestones,openCert:openCert,rebuildCat:rebuildCat,getCAT:function(){return CAT},getLES:function(){return LES},S:S,A:A,CAT:CAT,LES:LES,TOTAL:TOTAL,childStats:childStats,views:{admEnroll:admEnroll,promo:promoCard,admPassport:admPassport,passport:passportHtml,admCatalog:admCatalog,admFeedback:admFeedback,tiktok:viewTikTok,progres:viewProgres,events:viewEvents,parinti:viewParinti,admin:viewAdmin,admChildren:admChildren,admSessions:admSessions,admAtt:admAtt,admEvents:admEvents,admSettings:admSettings,report:report},attRowsFor:attRowsFor,reload:reload,render:render,ready:init()};
+window.__MT={refCard:refCard,refCount:refCount,refDiscount:refDiscount,findByCode:findByCode,cleanCode:cleanCode,captureEnr:captureEnr,restoreEnr:restoreEnr,promoCard:promoCard,pdfFromJpeg:pdfFromJpeg,drawCert:drawCert,certAction:certAction,certCanvas:certCanvas,childXP:childXP,levelInfo:levelInfo,allBadges:allBadges,certList:certList,certHtml:certHtml,milestones:milestones,openCert:openCert,rebuildCat:rebuildCat,getCAT:function(){return CAT},getLES:function(){return LES},S:S,A:A,CAT:CAT,LES:LES,TOTAL:TOTAL,childStats:childStats,views:{admEnroll:admEnroll,promo:promoCard,admPassport:admPassport,passport:passportHtml,admCatalog:admCatalog,admFeedback:admFeedback,tiktok:viewTikTok,progres:viewProgres,events:viewEvents,parinti:viewParinti,admin:viewAdmin,admChildren:admChildren,admSessions:admSessions,admAtt:admAtt,admEvents:admEvents,admSettings:admSettings,report:report},attRowsFor:attRowsFor,reload:reload,render:render,ready:init()};
 })();
 
 </script></body></html>
