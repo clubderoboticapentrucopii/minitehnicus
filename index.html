@@ -406,6 +406,8 @@ function sessionCard(s,adm){
 
 /* ---------- 1) meniul public: progresul lectiilor oficiale ---------- */
 function cleanCode(v){return String(v||"").replace(/[^A-Za-z0-9]/g,"").slice(0,30)}
+function sessionPrice(){return Math.max(0,nint(S.settings.session_price_lei,50))}
+function childPrice(c){return Math.max(0,sessionPrice()-refCount(c)*refDiscount())}
 function refDiscount(){return Math.max(0,nint(S.settings.referral_discount_lei,10))}
 function refCount(c){if(S.refCounts&&Object.prototype.hasOwnProperty.call(S.refCounts,c.id))return S.refCounts[c.id];if(S.isAdmin)return S.children.filter(function(x){return x.referred_by===c.id&&x.active}).length;return 0}
 function refLink(code){return location.origin+location.pathname+"?cod="+encodeURIComponent(code)}
@@ -435,12 +437,14 @@ function planCodes(){
  return plan;
 }
 function refLine(c){
- var want=planCodes()[c.id],has=c.referral_code,n=refCount(c),d=refDiscount();
+ var want=planCodes()[c.id],has=c.referral_code,n=refCount(c),d=refDiscount(),P=sessionPrice(),price=childPrice(c);
+ var inactive=S.isAdmin?S.children.filter(function(x){return x.referred_by===c.id&&!x.active}).length:0;
  var h='<div class="nt" style="margin-top:2px">';
  if(has)h+='Cod recomandare: <span class="refcode sm">'+esc(has)+'</span> · copii aduși: '+n+' · reducere: '+(n*d)+' lei'+(c.referred_by?' · adus de '+esc((S.children.find(function(x){return x.id===c.referred_by})||{}).name||"?"):"");
  else h+='Fără cod încă.';
  if(!has||lc(has)!==lc(want))h+=' <span class="tag no">cod corect: '+esc(want)+'</span> <button class="ib" data-act="fixcode" data-id="'+c.id+'">Folosește</button>';
- return h+'</div>';
+ h+='</div><div class="nt">Preț sesiune: <b>'+price+' lei</b>'+(n>0?' ('+P+' − '+d+' × '+n+(n===1?' copil adus':' copii aduși')+')':'')+(inactive?' · '+inactive+(inactive===1?' copil adus inactiv':' copii aduși inactivi')+': reducerea nu se aplică':'')+'</div>';
+ return h;
 }
 function codeBanner(){
  if(!S.children.length)return"";
@@ -455,8 +459,8 @@ function refCard(c){
  if(!c.referral_code)return"";
  var n=refCount(c),d=refDiscount(),first=String(c.name||"").split(" ")[0];
  return'<div class="card ref"><h3>Invită prieteni și primești reducere</h3><p style="margin:0 0 6px">Codul lui <b>'+esc(first)+'</b>: <span class="refcode">'+esc(c.referral_code)+'</span></p>'+
-  '<p class="nt" style="margin:0 0 8px">Pentru fiecare copil care se înscrie la club cu acest cod, primești <b>'+d+' lei reducere</b>. Prietenii scriu codul în formularul de înscriere de pe prima pagină.</p>'+
-  '<div class="kpi" style="grid-template-columns:repeat(2,1fr)"><div><b>'+n+'</b>copii aduși</div><div><b>'+(n*d)+' lei</b>reducere acumulată</div></div>'+
+  '<p class="nt" style="margin:0 0 8px">Prețul unei sesiuni este '+sessionPrice()+' lei. Pentru fiecare copil <b>activ</b> care se înscrie la club cu acest cod, prețul scade cu <b>'+d+' lei</b>. Dacă un copil adus devine inactiv, reducerea lui se anulează. Prietenii scriu codul în formularul de înscriere de pe prima pagină.</p>'+
+  '<div class="kpi"><div><b>'+n+'</b>copii aduși</div><div><b>'+(n*d)+' lei</b>reducere</div><div><b>'+childPrice(c)+' lei</b>preț / sesiune</div></div>'+
   '<div class="acts"><button class="ib" data-act="copyref" data-v="'+esc(c.referral_code)+'">Copiază codul</button><button class="ib" data-act="copyref" data-v="'+esc(refLink(c.referral_code))+'">Copiază linkul</button></div></div>';
 }
 function promoCard(){
@@ -906,7 +910,7 @@ function admEnroll(){
    (e.referral_code?'<div class="nt" style="margin-top:4px">Cod recomandare: <b>'+esc(e.referral_code)+'</b> · '+(function(){var rf=findByCode(e.referral_code);return rf?'recomandat de <b>'+esc(rf.name)+'</b> (reducere '+refDiscount()+' lei)':'cod necunoscut, verifică-l'})()+'</div>':"")+'<div class="acts"><button class="ib" data-act="enrstatus" data-id="'+e.id+'" data-s="contactat">Contactat</button><button class="ib" data-act="enr2child" data-id="'+e.id+'">Creează copil</button><button class="ib" data-act="enrstatus" data-id="'+e.id+'" data-s="respins">Respins</button><button class="ib" data-act="del" data-t="enrollment" data-id="'+e.id+'">Șterge</button></div></div>'});
  return h;
 }
-function admSettings(){return'<div class="card" data-form="settings"><h3>Setări punctaj</h3>'+fld("Puncte pentru fiecare prezență",'<input name="points" type="number" min="0" max="1000" value="'+ppp()+'">')+'<p class="nt" style="margin:8px 0 0">Punctajul unui copil = prezențe × această valoare + bonusurile introduse la prezență. Schimbarea se aplică retroactiv tuturor.</p>'+fld("Reducere pentru fiecare copil adus (lei)",'<input name="referral" type="number" min="0" max="1000" value="'+refDiscount()+'">')+'<p class="nt" style="margin:8px 0 0">Reducerea primită de un copil pentru fiecare copil înscris cu codul lui de recomandare.</p><button class="xbtn pri" style="margin-top:12px" data-act="savesettings">Salvează</button></div>'}
+function admSettings(){return'<div class="card" data-form="settings"><h3>Setări punctaj</h3>'+fld("Puncte pentru fiecare prezență",'<input name="points" type="number" min="0" max="1000" value="'+ppp()+'">')+'<p class="nt" style="margin:8px 0 0">Punctajul unui copil = prezențe × această valoare + bonusurile introduse la prezență. Schimbarea se aplică retroactiv tuturor.</p>'+fld("Preț pe sesiune (lei)",'<input name="price" type="number" min="0" max="10000" value="'+sessionPrice()+'">')+fld("Reducere pentru fiecare copil adus (lei)",'<input name="referral" type="number" min="0" max="1000" value="'+refDiscount()+'">')+'<p class="nt" style="margin:8px 0 0">Reducerea primită de un copil pentru fiecare copil înscris cu codul lui de recomandare.</p><button class="xbtn pri" style="margin-top:12px" data-act="savesettings">Salvează</button></div>'}
 function viewAdmin(){
  if(!S.user)return authCard();
  if(!S.isAdmin)return'<div class="card"><h3>Acces doar pentru administrator</h3><p class="nt" style="margin:0">Contul <b>'+esc(S.user.email)+'</b> nu are drepturi de administrator.</p></div>';
@@ -1118,8 +1122,8 @@ A.pf=async function(v,sid,cid){
  var r=await sb.rpc("set_parent_feedback",{p_session:sid,p_child:cid,p_text:txt});
  if(r.error)return toast(/set_parent_feedback/i.test(String(r.error.message||""))&&/could not find|does not exist|schema cache/i.test(String(r.error.message||""))?"Funcția de feedback nu există încă în baza de date. Rulează actualizarea SQL din ghid.":ro(r.error));
  toast(txt?"Feedback salvat.":"Feedback șters.");await loadPrivate();render();};
-A.savesettings=async function(v){var n=Math.max(0,Math.min(1000,nint(v.points,10))),rd=Math.max(0,Math.min(1000,nint(v.referral,10)));
- var r=await sb.from("settings").upsert([{key:"points_per_session",value:String(n)},{key:"referral_discount_lei",value:String(rd)}],{onConflict:"key"});if(r.error)return toast(ro(r.error));toast("Setări salvate.");await reload();};
+A.savesettings=async function(v){var n=Math.max(0,Math.min(1000,nint(v.points,10))),rd=Math.max(0,Math.min(1000,nint(v.referral,10))),pr=Math.max(0,Math.min(10000,nint(v.price,50)));
+ var r=await sb.from("settings").upsert([{key:"points_per_session",value:String(n)},{key:"referral_discount_lei",value:String(rd)},{key:"session_price_lei",value:String(pr)}],{onConflict:"key"});if(r.error)return toast(ro(r.error));toast("Setări salvate.");await reload();};
 
 /* ---------- evenimente din interfata ---------- */
 document.addEventListener("click",function(e){
@@ -1207,7 +1211,7 @@ if(hd){hd.setAttribute("role","button");hd.setAttribute("tabindex","0");hd.setAt
  hd.addEventListener("click",function(e){if(e.target.closest&&e.target.closest("#who"))return;location.reload()});
  hd.addEventListener("keydown",function(e){if((e.key==="Enter"||e.key===" ")&&e.target===hd){e.preventDefault();location.reload()}});}
 
-window.__MT={planCodes:planCodes,genCode:genCode,nameOrder:nameOrder,codeBanner:codeBanner,refCard:refCard,refCount:refCount,refDiscount:refDiscount,findByCode:findByCode,cleanCode:cleanCode,captureEnr:captureEnr,restoreEnr:restoreEnr,promoCard:promoCard,pdfFromJpeg:pdfFromJpeg,drawCert:drawCert,certAction:certAction,certCanvas:certCanvas,childXP:childXP,levelInfo:levelInfo,allBadges:allBadges,certList:certList,certHtml:certHtml,milestones:milestones,openCert:openCert,rebuildCat:rebuildCat,getCAT:function(){return CAT},getLES:function(){return LES},S:S,A:A,CAT:CAT,LES:LES,TOTAL:TOTAL,childStats:childStats,views:{admEnroll:admEnroll,promo:promoCard,admPassport:admPassport,passport:passportHtml,admCatalog:admCatalog,admFeedback:admFeedback,tiktok:viewTikTok,progres:viewProgres,events:viewEvents,parinti:viewParinti,admin:viewAdmin,admChildren:admChildren,admSessions:admSessions,admAtt:admAtt,admEvents:admEvents,admSettings:admSettings,report:report},attRowsFor:attRowsFor,reload:reload,render:render,ready:init()};
+window.__MT={sessionPrice:sessionPrice,childPrice:childPrice,planCodes:planCodes,genCode:genCode,nameOrder:nameOrder,codeBanner:codeBanner,refCard:refCard,refCount:refCount,refDiscount:refDiscount,findByCode:findByCode,cleanCode:cleanCode,captureEnr:captureEnr,restoreEnr:restoreEnr,promoCard:promoCard,pdfFromJpeg:pdfFromJpeg,drawCert:drawCert,certAction:certAction,certCanvas:certCanvas,childXP:childXP,levelInfo:levelInfo,allBadges:allBadges,certList:certList,certHtml:certHtml,milestones:milestones,openCert:openCert,rebuildCat:rebuildCat,getCAT:function(){return CAT},getLES:function(){return LES},S:S,A:A,CAT:CAT,LES:LES,TOTAL:TOTAL,childStats:childStats,views:{admEnroll:admEnroll,promo:promoCard,admPassport:admPassport,passport:passportHtml,admCatalog:admCatalog,admFeedback:admFeedback,tiktok:viewTikTok,progres:viewProgres,events:viewEvents,parinti:viewParinti,admin:viewAdmin,admChildren:admChildren,admSessions:admSessions,admAtt:admAtt,admEvents:admEvents,admSettings:admSettings,report:report},attRowsFor:attRowsFor,reload:reload,render:render,ready:init()};
 })();
 
 </script></body></html>
