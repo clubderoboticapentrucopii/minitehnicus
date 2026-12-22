@@ -237,6 +237,7 @@ header .in>div:nth-child(2){min-width:0;flex:1}
 .promo h2{margin:0 0 6px;font-size:1.2rem;line-height:1.25}
 .refcode{display:inline-block;padding:3px 12px;border-radius:10px;background:var(--soft);font-weight:800;letter-spacing:.04em;font-size:1.1rem}
 .refcode.sm{font-size:.85rem;padding:1px 8px}
+.fbcard iframe{display:block;width:100%;max-width:500px;height:720px;margin:0 auto;border:0}
 </style></head><body class="dock">
 <div id="bgdim"></div>
 <div id="app">
@@ -244,7 +245,7 @@ header .in>div:nth-child(2){min-width:0;flex:1}
 <nav class="tabs" id="tabs" aria-label="Meniu" style="display:flex">
 <button class="tab on" data-v="progres" aria-label="Progres lecții"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h16"/><path d="M8 15l3-4 3 2 5-6"/></svg><span>Progres</span></button>
 <button class="tab" data-v="evenimente" aria-label="Evenimente"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>Evenimente</span></button>
-<button class="tab" data-v="tiktok" aria-label="TikTok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4v9.6a3.6 3.6 0 11-3-3.55"/><path d="M15 4a4.6 4.6 0 004.6 4.6"/></svg><span>TikTok</span></button><button class="tab" data-v="parinti" aria-label="Părinți"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.4"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg><span>Părinți</span></button>
+<button class="tab" data-v="despre" aria-label="Despre"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.5h.01"/></svg><span>Despre</span></button><button class="tab" data-v="parinti" aria-label="Părinți"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.4"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg><span>Părinți</span></button>
 <button class="tab" data-v="admin" aria-label="Admin" style="display:none"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.6-3 8.3-7 10-4-1.7-7-5.4-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg><span>Admin</span></button>
 </nav>
 <main id="main"><noscript><p class="noscript">Pentru a folosi pagina trebuie activat JavaScript.</p></noscript></main>
@@ -582,6 +583,17 @@ function ttMessage(e){
  for(var k=0;k<fr.length;k++){if(fr[k].contentWindow===e.source){var bx=fr[k].closest(".ttbox");if(bx)ttError(nint(bx.dataset.i,0),code,type);return}}
 }
 window.addEventListener("message",ttMessage);
+function normView(h){return h==="tiktok"?"despre":h}
+function validFb(u){return /^https:\/\/((www|m|web)\.)?(facebook|fb)\.com\/[^\s"'<>]{2,}$/i.test(String(u||""))}
+var FB_DEFAULT="https://www.facebook.com/profile.php?id=61585113304486";
+function fbUrl(){var raw=S.settings.facebook_url,u=String(raw===undefined?FB_DEFAULT:raw).trim();return validFb(u)?u:""}
+function fbSection(){
+ var u=fbUrl();
+ if(!u)return S.isAdmin?'<div class="card"><h3>Postări de pe Facebook</h3><p class="nt" style="margin:0">Adaugă adresa paginii de Facebook la Admin → Setări, ca postările să apară aici.</p></div>':"";
+ var src="https://www.facebook.com/plugins/page.php?href="+encodeURIComponent(u)+"&tabs=timeline&width=500&height=720&small_header=true&adapt_container_width=true&hide_cover=false&show_facepile=false&lang=ro_RO";
+ return'<h2 class="sec">Postări de pe Facebook</h2><div class="card fbcard"><iframe class="fbf" src="'+esc(src)+'" width="500" height="720" scrolling="no" frameborder="0" allow="encrypted-media" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" title="Postări de pe pagina de Facebook MINITEHNICUS"></iframe><a class="xbtn pri" style="width:100%;margin-top:10px" target="_blank" rel="noopener" href="'+esc(u)+'">Deschide pagina de Facebook</a><p class="nt" style="margin:8px 0 0">Dacă postările nu se văd (browserul sau o extensie blochează Facebook), deschide pagina direct.</p></div>';
+}
+function viewDespre(){return'<h2 class="sec">Clipuri</h2>'+viewTikTok()+fbSection()}
 function viewTikTok(){
  var h='<div class="card ttcard"><div class="ttp"><div class="ttav">M</div><div><b>Minitehnicus pe TikTok</b><div class="nt">@'+TTUSER+'</div></div><a class="xbtn pri" target="_blank" rel="noopener" href="'+TTPROFILE+'">Urmărește</a></div></div>';
  h+='<div class="ttgrid">'+TIKTOK.map(function(v,i){return'<div class="ttw"><div class="ttbox" data-i="'+i+'"><button class="ttposter" data-act="ttplay" data-i="'+i+'" aria-label="Încarcă clipul"><span class="ttpl">▶</span><span class="ttpt">Se încarcă clipul…</span></button></div><a class="ttopen" target="_blank" rel="noopener" href="'+esc(v.url)+'">Deschide pe TikTok →</a></div>'}).join("")+'</div>';
@@ -910,7 +922,7 @@ function admEnroll(){
    (e.referral_code?'<div class="nt" style="margin-top:4px">Cod recomandare: <b>'+esc(e.referral_code)+'</b> · '+(function(){var rf=findByCode(e.referral_code);return rf?'recomandat de <b>'+esc(rf.name)+'</b> (reducere '+refDiscount()+' lei)':'cod necunoscut, verifică-l'})()+'</div>':"")+'<div class="acts"><button class="ib" data-act="enrstatus" data-id="'+e.id+'" data-s="contactat">Contactat</button><button class="ib" data-act="enr2child" data-id="'+e.id+'">Creează copil</button><button class="ib" data-act="enrstatus" data-id="'+e.id+'" data-s="respins">Respins</button><button class="ib" data-act="del" data-t="enrollment" data-id="'+e.id+'">Șterge</button></div></div>'});
  return h;
 }
-function admSettings(){return'<div class="card" data-form="settings"><h3>Setări punctaj</h3>'+fld("Puncte pentru fiecare prezență",'<input name="points" type="number" min="0" max="1000" value="'+ppp()+'">')+'<p class="nt" style="margin:8px 0 0">Punctajul unui copil = prezențe × această valoare + bonusurile introduse la prezență. Schimbarea se aplică retroactiv tuturor.</p>'+fld("Preț pe sesiune (lei)",'<input name="price" type="number" min="0" max="10000" value="'+sessionPrice()+'">')+fld("Reducere pentru fiecare copil adus (lei)",'<input name="referral" type="number" min="0" max="1000" value="'+refDiscount()+'">')+'<p class="nt" style="margin:8px 0 0">Reducerea primită de un copil pentru fiecare copil înscris cu codul lui de recomandare.</p><button class="xbtn pri" style="margin-top:12px" data-act="savesettings">Salvează</button></div>'}
+function admSettings(){return'<div class="card" data-form="settings"><h3>Setări punctaj</h3>'+fld("Puncte pentru fiecare prezență",'<input name="points" type="number" min="0" max="1000" value="'+ppp()+'">')+'<p class="nt" style="margin:8px 0 0">Punctajul unui copil = prezențe × această valoare + bonusurile introduse la prezență. Schimbarea se aplică retroactiv tuturor.</p>'+fld("Preț pe sesiune (lei)",'<input name="price" type="number" min="0" max="10000" value="'+sessionPrice()+'">')+fld("Reducere pentru fiecare copil adus (lei)",'<input name="referral" type="number" min="0" max="1000" value="'+refDiscount()+'">')+'<p class="nt" style="margin:8px 0 0">Reducerea primită de un copil pentru fiecare copil înscris cu codul lui de recomandare.</p>'+fld("Pagina de Facebook (adresa)",'<input name="facebook_url" maxlength="300" inputmode="url" placeholder="https://www.facebook.com/…" value="'+esc(S.settings.facebook_url===undefined?FB_DEFAULT:S.settings.facebook_url)+'">')+'<p class="nt" style="margin:8px 0 0">Postările recente apar la meniul Despre. Pagina de Facebook trebuie să fie publică.</p><button class="xbtn pri" style="margin-top:12px" data-act="savesettings">Salvează</button></div>'}
 function viewAdmin(){
  if(!S.user)return authCard();
  if(!S.isAdmin)return'<div class="card"><h3>Acces doar pentru administrator</h3><p class="nt" style="margin:0">Contul <b>'+esc(S.user.email)+'</b> nu are drepturi de administrator.</p></div>';
@@ -926,12 +938,14 @@ function render(){
  var tabs=document.querySelectorAll?document.querySelectorAll(".tab"):[];
  for(var i=0;i<tabs.length;i++){var t=tabs[i],v=t.dataset.v;t.classList.toggle("on",v===S.view);if(v==="admin")t.style.display=S.isAdmin?"":"none"}
  var h="";
- if(!sb&&S.view!=="tiktok")h=setupBox();
- else{if(S.loading)h+='<p class="nt" style="text-align:center;margin:0 0 10px">Se încarcă datele…</p>';if(S.err)h+='<div class="msg err">'+esc(S.err)+'</div>';h+=S.view==="evenimente"?viewEvents():S.view==="tiktok"?viewTikTok():S.view==="parinti"?viewParinti():S.view==="admin"?viewAdmin():viewProgres()}
+ if(!sb&&S.view!=="despre")h=setupBox();
+ else{if(S.loading)h+='<p class="nt" style="text-align:center;margin:0 0 10px">Se încarcă datele…</p>';if(S.err)h+='<div class="msg err">'+esc(S.err)+'</div>';h+=S.view==="evenimente"?viewEvents():S.view==="despre"?viewDespre():S.view==="parinti"?viewParinti():S.view==="admin"?viewAdmin():viewProgres()}
  var enrDraft=S.view==="progres"?captureEnr():null;
- if(!(S.view==="tiktok"&&document.querySelector&&document.querySelector(".ttf")))$("main").innerHTML=h;
+ var keepClips=S.view==="despre"&&document.querySelector&&document.querySelector(".ttf")&&S.fbRendered===fbUrl();
+ if(!keepClips)$("main").innerHTML=h;
+ if(S.view==="despre")S.fbRendered=fbUrl();
  restoreEnr(enrDraft);
- if(S.view==="tiktok")ttAuto();
+ if(S.view==="despre")ttAuto();
  var vr=$("ver");if(vr)vr.textContent="v2 · "+(sb?(S.loading?"se conectează…":S.err?"eroare de conexiune":"conectat"):"neconfigurat");
 }
 function go(v){S.view=v;S.msg="";try{location.hash="#"+v}catch(e){}render();try{window.scrollTo(0,0)}catch(e){}}
@@ -1123,7 +1137,8 @@ A.pf=async function(v,sid,cid){
  if(r.error)return toast(/set_parent_feedback/i.test(String(r.error.message||""))&&/could not find|does not exist|schema cache/i.test(String(r.error.message||""))?"Funcția de feedback nu există încă în baza de date. Rulează actualizarea SQL din ghid.":ro(r.error));
  toast(txt?"Feedback salvat.":"Feedback șters.");await loadPrivate();render();};
 A.savesettings=async function(v){var n=Math.max(0,Math.min(1000,nint(v.points,10))),rd=Math.max(0,Math.min(1000,nint(v.referral,10))),pr=Math.max(0,Math.min(10000,nint(v.price,50)));
- var r=await sb.from("settings").upsert([{key:"points_per_session",value:String(n)},{key:"referral_discount_lei",value:String(rd)},{key:"session_price_lei",value:String(pr)}],{onConflict:"key"});if(r.error)return toast(ro(r.error));toast("Setări salvate.");await reload();};
+ var fbRow=[];if(v.facebook_url!==undefined){var fb=String(v.facebook_url||"").trim();if(fb&&!validFb(fb))return toast("Adresa de Facebook nu pare corectă. Exemplu: https://www.facebook.com/numepagina");fbRow=[{key:"facebook_url",value:fb}]}
+ var r=await sb.from("settings").upsert([{key:"points_per_session",value:String(n)},{key:"referral_discount_lei",value:String(rd)},{key:"session_price_lei",value:String(pr)}].concat(fbRow),{onConflict:"key"});if(r.error)return toast(ro(r.error));toast("Setări salvate.");await reload();};
 
 /* ---------- evenimente din interfata ---------- */
 document.addEventListener("click",function(e){
@@ -1185,7 +1200,7 @@ document.addEventListener("input",function(e){var t=e.target,d=t&&t.dataset||{};
 document.addEventListener("toggle",function(e){var t=e.target;if(t&&t.dataset&&t.dataset.promo){S.promoOpen=!!t.open}
  if(t&&t.dataset&&t.dataset.u){if(t.open)S.open[t.dataset.u]=1;else delete S.open[t.dataset.u]}},true);
 document.addEventListener("keydown",function(e){if(e.key==="Enter"&&e.target&&e.target.tagName==="INPUT"&&e.target.type!=="checkbox"&&e.target.type!=="file"){var f=e.target.closest("[data-form=auth],[data-form=newpass]");if(f){var b=f.querySelector("[data-act]");if(b)b.click()}}});
-window.addEventListener("hashchange",function(){var h=(location.hash||"").slice(1);if(["progres","evenimente","tiktok","parinti","admin"].indexOf(h)>-1&&h!==S.view){S.view=h;render()}});
+window.addEventListener("hashchange",function(){var h=normView((location.hash||"").slice(1));if(["progres","evenimente","despre","parinti","admin"].indexOf(h)>-1&&h!==S.view){S.view=h;render()}});
 
 /* ---------- erori vizibile ---------- */
 function showErr(m){var b=$("errbar");if(!b)return;b.textContent="Eroare în pagină: "+m+" (apasă ca să închizi)";b.style.display="block"}
@@ -1194,7 +1209,7 @@ window.addEventListener("unhandledrejection",function(e){var r=e&&e.reason;showE
 
 /* ---------- pornire ---------- */
 async function init(){
- var h=(location.hash||"").slice(1);if(["progres","evenimente","tiktok","parinti","admin"].indexOf(h)>-1)S.view=h;
+ var h=normView((location.hash||"").slice(1));if(["progres","evenimente","despre","parinti","admin"].indexOf(h)>-1)S.view=h;
  if(!sb){S.loading=false;render();return}
  render();
  try{var g=await withTimeout(sb.auth.getSession(),Math.min(6000,TMO),"auth");S.user=g&&g.data&&g.data.session?g.data.session.user:null}catch(e){}
@@ -1211,7 +1226,7 @@ if(hd){hd.setAttribute("role","button");hd.setAttribute("tabindex","0");hd.setAt
  hd.addEventListener("click",function(e){if(e.target.closest&&e.target.closest("#who"))return;location.reload()});
  hd.addEventListener("keydown",function(e){if((e.key==="Enter"||e.key===" ")&&e.target===hd){e.preventDefault();location.reload()}});}
 
-window.__MT={sessionPrice:sessionPrice,childPrice:childPrice,planCodes:planCodes,genCode:genCode,nameOrder:nameOrder,codeBanner:codeBanner,refCard:refCard,refCount:refCount,refDiscount:refDiscount,findByCode:findByCode,cleanCode:cleanCode,captureEnr:captureEnr,restoreEnr:restoreEnr,promoCard:promoCard,pdfFromJpeg:pdfFromJpeg,drawCert:drawCert,certAction:certAction,certCanvas:certCanvas,childXP:childXP,levelInfo:levelInfo,allBadges:allBadges,certList:certList,certHtml:certHtml,milestones:milestones,openCert:openCert,rebuildCat:rebuildCat,getCAT:function(){return CAT},getLES:function(){return LES},S:S,A:A,CAT:CAT,LES:LES,TOTAL:TOTAL,childStats:childStats,views:{admEnroll:admEnroll,promo:promoCard,admPassport:admPassport,passport:passportHtml,admCatalog:admCatalog,admFeedback:admFeedback,tiktok:viewTikTok,progres:viewProgres,events:viewEvents,parinti:viewParinti,admin:viewAdmin,admChildren:admChildren,admSessions:admSessions,admAtt:admAtt,admEvents:admEvents,admSettings:admSettings,report:report},attRowsFor:attRowsFor,reload:reload,render:render,ready:init()};
+window.__MT={fbUrl:fbUrl,validFb:validFb,fbSection:fbSection,normView:normView,sessionPrice:sessionPrice,childPrice:childPrice,planCodes:planCodes,genCode:genCode,nameOrder:nameOrder,codeBanner:codeBanner,refCard:refCard,refCount:refCount,refDiscount:refDiscount,findByCode:findByCode,cleanCode:cleanCode,captureEnr:captureEnr,restoreEnr:restoreEnr,promoCard:promoCard,pdfFromJpeg:pdfFromJpeg,drawCert:drawCert,certAction:certAction,certCanvas:certCanvas,childXP:childXP,levelInfo:levelInfo,allBadges:allBadges,certList:certList,certHtml:certHtml,milestones:milestones,openCert:openCert,rebuildCat:rebuildCat,getCAT:function(){return CAT},getLES:function(){return LES},S:S,A:A,CAT:CAT,LES:LES,TOTAL:TOTAL,childStats:childStats,views:{admEnroll:admEnroll,promo:promoCard,admPassport:admPassport,passport:passportHtml,admCatalog:admCatalog,admFeedback:admFeedback,despre:viewDespre,tiktok:viewTikTok,progres:viewProgres,events:viewEvents,parinti:viewParinti,admin:viewAdmin,admChildren:admChildren,admSessions:admSessions,admAtt:admAtt,admEvents:admEvents,admSettings:admSettings,report:report},attRowsFor:attRowsFor,reload:reload,render:render,ready:init()};
 })();
 
 </script></body></html>
