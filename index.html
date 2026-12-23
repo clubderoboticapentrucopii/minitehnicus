@@ -237,7 +237,8 @@ header .in>div:nth-child(2){min-width:0;flex:1}
 .promo h2{margin:0 0 6px;font-size:1.2rem;line-height:1.25}
 .refcode{display:inline-block;padding:3px 12px;border-radius:10px;background:var(--soft);font-weight:800;letter-spacing:.04em;font-size:1.1rem}
 .refcode.sm{font-size:.85rem;padding:1px 8px}
-.fbcard iframe{display:block;width:100%;max-width:500px;height:720px;margin:0 auto;border:0}
+.fbcard iframe{display:block;max-width:100%;margin:0 auto;border:0;background:#fff;border-radius:8px}
+.card.fbcard{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--glass2);padding:10px}
 </style></head><body class="dock">
 <div id="bgdim"></div>
 <div id="app">
@@ -587,12 +588,29 @@ function normView(h){return h==="tiktok"?"despre":h}
 function validFb(u){return /^https:\/\/((www|m|web)\.)?(facebook|fb)\.com\/[^\s"'<>]{2,}$/i.test(String(u||""))}
 var FB_DEFAULT="https://www.facebook.com/profile.php?id=61585113304486";
 function fbUrl(){var raw=S.settings.facebook_url,u=String(raw===undefined?FB_DEFAULT:raw).trim();return validFb(u)?u:""}
+function fbDims(avail){var w=Math.max(180,Math.min(500,Math.floor(avail||340)));return{w:w,h:w<400?520:720,compact:w<400}}
+function fbSrc(u,w,h,compact){return"https://www.facebook.com/plugins/page.php?href="+encodeURIComponent(u)+"&tabs=timeline&width="+w+"&height="+h+"&small_header=true&adapt_container_width=true&hide_cover="+(compact?"true":"false")+"&show_facepile=false&lang=ro_RO"}
 function fbSection(){
  var u=fbUrl();
  if(!u)return S.isAdmin?'<div class="card"><h3>Postări de pe Facebook</h3><p class="nt" style="margin:0">Adaugă adresa paginii de Facebook la Admin → Setări, ca postările să apară aici.</p></div>':"";
- var src="https://www.facebook.com/plugins/page.php?href="+encodeURIComponent(u)+"&tabs=timeline&width=500&height=720&small_header=true&adapt_container_width=true&hide_cover=false&show_facepile=false&lang=ro_RO";
- return'<h2 class="sec">Postări de pe Facebook</h2><div class="card fbcard"><iframe class="fbf" src="'+esc(src)+'" width="500" height="720" scrolling="no" frameborder="0" allow="encrypted-media" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" title="Postări de pe pagina de Facebook MINITEHNICUS"></iframe><a class="xbtn pri" style="width:100%;margin-top:10px" target="_blank" rel="noopener" href="'+esc(u)+'">Deschide pagina de Facebook</a><p class="nt" style="margin:8px 0 0">Dacă postările nu se văd (browserul sau o extensie blochează Facebook), deschide pagina direct.</p></div>';
+ var iw=(typeof window!=="undefined"&&window.innerWidth)||390,d=fbDims(iw-48);
+ return'<h2 class="sec">Postări de pe Facebook</h2><div class="card fbcard"><iframe class="fbf" data-u="'+esc(u)+'" data-w="'+d.w+'" src="'+esc(fbSrc(u,d.w,d.h,d.compact))+'" width="'+d.w+'" height="'+d.h+'" scrolling="no" frameborder="0" allow="encrypted-media" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" title="Postări de pe pagina de Facebook MINITEHNICUS"></iframe><a class="xbtn pri" style="width:100%;margin-top:10px" target="_blank" rel="noopener" href="'+esc(u)+'">Deschide pagina de Facebook</a><p class="nt" style="margin:8px 0 0">Dacă postările nu se văd (browserul sau o extensie blochează Facebook), deschide pagina direct.</p></div>';
 }
+// potriveste pluginul la latimea reala a casetei (se apeleaza dupa desenare si la rotirea telefonului)
+function fitFb(){
+ try{
+  var fr=document.querySelectorAll?document.querySelectorAll(".fbf"):[];if(!fr||!fr.length)return;
+  for(var i=0;i<fr.length;i++){
+   var f=fr[i],par=f.parentNode,avail=par&&par.clientWidth?par.clientWidth:0;if(!avail)continue;
+   var cs=(typeof window!=="undefined"&&window.getComputedStyle)?window.getComputedStyle(par):null;
+   var pad=cs?(parseFloat(cs.paddingLeft)||0)+(parseFloat(cs.paddingRight)||0):0;
+   var d=fbDims(avail-pad),cur=nint(f.getAttribute("data-w"),0);
+   if(!cur||Math.abs(cur-d.w)>12){f.setAttribute("data-w",d.w);f.setAttribute("width",d.w);f.setAttribute("height",d.h);f.style.width=d.w+"px";f.style.height=d.h+"px";f.src=fbSrc(f.getAttribute("data-u"),d.w,d.h,d.compact)}
+  }
+ }catch(e){}
+}
+var fbTimer=null;
+window.addEventListener("resize",function(){clearTimeout(fbTimer);fbTimer=setTimeout(fitFb,250)});
 function viewDespre(){return'<h2 class="sec">Clipuri</h2>'+viewTikTok()+fbSection()}
 function viewTikTok(){
  var h='<div class="card ttcard"><div class="ttp"><div class="ttav">M</div><div><b>Minitehnicus pe TikTok</b><div class="nt">@'+TTUSER+'</div></div><a class="xbtn pri" target="_blank" rel="noopener" href="'+TTPROFILE+'">Urmărește</a></div></div>';
@@ -945,7 +963,7 @@ function render(){
  if(!keepClips)$("main").innerHTML=h;
  if(S.view==="despre")S.fbRendered=fbUrl();
  restoreEnr(enrDraft);
- if(S.view==="despre")ttAuto();
+ if(S.view==="despre"){ttAuto();setTimeout(fitFb,0)}
  var vr=$("ver");if(vr)vr.textContent="v2 · "+(sb?(S.loading?"se conectează…":S.err?"eroare de conexiune":"conectat"):"neconfigurat");
 }
 function go(v){S.view=v;S.msg="";try{location.hash="#"+v}catch(e){}render();try{window.scrollTo(0,0)}catch(e){}}
@@ -1226,7 +1244,7 @@ if(hd){hd.setAttribute("role","button");hd.setAttribute("tabindex","0");hd.setAt
  hd.addEventListener("click",function(e){if(e.target.closest&&e.target.closest("#who"))return;location.reload()});
  hd.addEventListener("keydown",function(e){if((e.key==="Enter"||e.key===" ")&&e.target===hd){e.preventDefault();location.reload()}});}
 
-window.__MT={fbUrl:fbUrl,validFb:validFb,fbSection:fbSection,normView:normView,sessionPrice:sessionPrice,childPrice:childPrice,planCodes:planCodes,genCode:genCode,nameOrder:nameOrder,codeBanner:codeBanner,refCard:refCard,refCount:refCount,refDiscount:refDiscount,findByCode:findByCode,cleanCode:cleanCode,captureEnr:captureEnr,restoreEnr:restoreEnr,promoCard:promoCard,pdfFromJpeg:pdfFromJpeg,drawCert:drawCert,certAction:certAction,certCanvas:certCanvas,childXP:childXP,levelInfo:levelInfo,allBadges:allBadges,certList:certList,certHtml:certHtml,milestones:milestones,openCert:openCert,rebuildCat:rebuildCat,getCAT:function(){return CAT},getLES:function(){return LES},S:S,A:A,CAT:CAT,LES:LES,TOTAL:TOTAL,childStats:childStats,views:{admEnroll:admEnroll,promo:promoCard,admPassport:admPassport,passport:passportHtml,admCatalog:admCatalog,admFeedback:admFeedback,despre:viewDespre,tiktok:viewTikTok,progres:viewProgres,events:viewEvents,parinti:viewParinti,admin:viewAdmin,admChildren:admChildren,admSessions:admSessions,admAtt:admAtt,admEvents:admEvents,admSettings:admSettings,report:report},attRowsFor:attRowsFor,reload:reload,render:render,ready:init()};
+window.__MT={fitFb:fitFb,fbDims:fbDims,fbSrc:fbSrc,fbUrl:fbUrl,validFb:validFb,fbSection:fbSection,normView:normView,sessionPrice:sessionPrice,childPrice:childPrice,planCodes:planCodes,genCode:genCode,nameOrder:nameOrder,codeBanner:codeBanner,refCard:refCard,refCount:refCount,refDiscount:refDiscount,findByCode:findByCode,cleanCode:cleanCode,captureEnr:captureEnr,restoreEnr:restoreEnr,promoCard:promoCard,pdfFromJpeg:pdfFromJpeg,drawCert:drawCert,certAction:certAction,certCanvas:certCanvas,childXP:childXP,levelInfo:levelInfo,allBadges:allBadges,certList:certList,certHtml:certHtml,milestones:milestones,openCert:openCert,rebuildCat:rebuildCat,getCAT:function(){return CAT},getLES:function(){return LES},S:S,A:A,CAT:CAT,LES:LES,TOTAL:TOTAL,childStats:childStats,views:{admEnroll:admEnroll,promo:promoCard,admPassport:admPassport,passport:passportHtml,admCatalog:admCatalog,admFeedback:admFeedback,despre:viewDespre,tiktok:viewTikTok,progres:viewProgres,events:viewEvents,parinti:viewParinti,admin:viewAdmin,admChildren:admChildren,admSessions:admSessions,admAtt:admAtt,admEvents:admEvents,admSettings:admSettings,report:report},attRowsFor:attRowsFor,reload:reload,render:render,ready:init()};
 })();
 
 </script></body></html>
